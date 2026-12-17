@@ -77,8 +77,21 @@ if(WEBSITE_ASSET_COUNT EQUAL 0)
     message(FATAL_ERROR "No files found in website/. At least website/index.html is required.")
 endif()
 
+set(LOCALIZED_RESOURCE_SCRIPTS
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/zh-CN.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/zh-TW.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/en-US.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/ja-JP.rc"
+)
+
+# app.rc includes the per-language string tables. Track those include files so
+# editing a translation triggers a resource recompilation.
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/resources/app.rc"
+    APPEND PROPERTY OBJECT_DEPENDS "${LOCALIZED_RESOURCE_SCRIPTS}")
+
 add_executable(MySiteApp WIN32
     src/main.cpp
+    resources/app.rc
     "${GENERATED_RESOURCE_FILE}"
 )
 
@@ -87,6 +100,7 @@ target_compile_features(MySiteApp PRIVATE cxx_std_20)
 target_include_directories(MySiteApp PRIVATE
     "${WEBVIEW2_INCLUDE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources"
 )
 
 target_compile_definitions(MySiteApp PRIVATE

@@ -5,8 +5,10 @@
 #include <wrl.h>
 #include <WebView2.h>
 #include "website_resources.h"
+#include "resource.h"
 
 #include <algorithm>
+#include <cstring>
 #include <cwchar>
 #include <cwctype>
 #include <filesystem>
@@ -15,6 +17,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -22,17 +25,188 @@ using Microsoft::WRL::ComPtr;
 namespace
 {
     constexpr wchar_t kWindowClassName[] = L"MySiteAppWindowClass";
-    constexpr wchar_t kWindowTitle[] = L"MySiteApp - WebView2";
     constexpr wchar_t kAppOrigin[] = L"https://appassets.example";
-    constexpr wchar_t kInitialUrl[] = L"https://appassets.example/index.html";
 
     HINSTANCE g_instance = nullptr;
     HWND g_window = nullptr;
+    std::wstring g_appLocale = L"en-US";
+    std::wstring g_appTitle = L"My Website";
 
     ComPtr<ICoreWebView2Environment> g_environment;
     ComPtr<ICoreWebView2Controller> g_controller;
     ComPtr<ICoreWebView2> g_webView;
     EventRegistrationToken g_webResourceRequestedToken{};
+
+    struct SupportedLocale
+    {
+        const wchar_t* tag;
+        LANGID languageId;
+    };
+
+    constexpr SupportedLocale kLocaleZhCN{
+        L"zh-CN", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED) };
+    constexpr SupportedLocale kLocaleZhTW{
+        L"zh-TW", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL) };
+    constexpr SupportedLocale kLocaleEnUS{
+        L"en-US", MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US) };
+    constexpr SupportedLocale kLocaleJaJP{
+        L"ja-JP", MAKELANGID(LANG_JAPANESE, SUBLANG_DEFAULT) };
+
+    bool StartsWithLanguageTag(const std::wstring& value, const wchar_t* prefix)
+    {
+        const size_t length = std::wcslen(prefix);
+        return value.size() >= length && _wcsnicmp(value.c_str(), prefix, length) == 0;
+    }
+
+    SupportedLocale MapPreferredLanguage(const std::wstring& languageTag)
+    {
+        // Map the user's preferred language tag to one of the translations
+        // that this application actually ships. Region/script variants fall
+        // back to the closest supported language family.
+        if (StartsWithLanguageTag(languageTag, L"zh-TW") ||
+            StartsWithLanguageTag(languageTag, L"zh-HK") ||
+            StartsWithLanguageTag(languageTag, L"zh-MO") ||
+            StartsWithLanguageTag(languageTag, L"zh-Hant"))
+        {
+            return kLocaleZhTW;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"zh"))
+        {
+            return kLocaleZhCN;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"ja"))
+        {
+            return kLocaleJaJP;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"en"))
+        {
+            return kLocaleEnUS;
+        }
+
+        return { nullptr, 0 };
+    }
+
+    std::vector<std::wstring> GetUserPreferredLanguageList()
+    {
+        std::vector<std::wstring> languages;
+        ULONG languageCount = 0;
+        ULONG bufferCharacters = 0;
+
+        SetLastError(ERROR_SUCCESS);
+        const BOOL sizeResult = GetUserPreferredUILanguages(
+            MUI_LANGUAGE_NAME, &languageCount, nullptr, &bufferCharacters);
+        if (!sizeResult && GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+        {
+            OutputDebugStringW(L"MySiteApp: GetUserPreferredUILanguages(size) failed.\n");
+            return languages;
+        }
+
+        if (bufferCharacters == 0)
+        {
+            return languages;
+        }
+
+        std::vector<wchar_t> buffer(bufferCharacters, L'\0');
+        if (!GetUserPreferredUILanguages(
+                MUI_LANGUAGE_NAME, &languageCount, buffer.data(), &bufferCharacters))
+        {
+            OutputDebugStringW(L"MySiteApp: GetUserPreferredUILanguages(data) failed.\n");
+            return languages;
+        }
+
+        // The API returns a MULTI_SZ list in the user's preference order.
+        for (const wchar_t* current = buffer.data(); *current != L'\0';
+             current += std::wcslen(current) + 1)
+        {
+            languages.emplace_back(current);
+        }
+        return languages;
+    }
+
+    SupportedLocale SelectApplicationLocale()
+    {
+        const std::vector<std::wstring> preferredLanguages = GetUserPreferredLanguageList();
+        for (const std::wstring& languageTag : preferredLanguages)
+        {
+            const SupportedLocale mapped = MapPreferredLanguage(languageTag);
+            if (mapped.tag != nullptr)
+            {
+                return mapped;
+            }
+        }
+
+        // English is the deterministic fallback when none of the user's
+        // preferred languages has an included translation.
+        return kLocaleEnUS;
+    }
+
+    std::wstring LoadLocalizedString(UINT stringId, LANGID languageId)
+    {
+        // STRINGTABLE resources are stored in blocks of 16 length-prefixed
+        // UTF-16 strings. FindResourceExW lets us select the exact language.
+        const WORD blockId = static_cast<WORD>((stringId >> 4) + 1);
+        HRSRC resource = FindResourceExW(
+            g_instance, RT_STRING, MAKEINTRESOURCEW(blockId), languageId);
+        if (resource == nullptr)
+        {
+            return {};
+        }
+
+        HGLOBAL loaded = LoadResource(g_instance, resource);
+        const BYTE* cursor = static_cast<const BYTE*>(LockResource(loaded));
+        if (cursor == nullptr)
+        {
+            return {};
+        }
+
+        const DWORD resourceBytes = SizeofResource(g_instance, resource);
+        const BYTE* end = cursor + resourceBytes;
+        const WORD targetIndex = static_cast<WORD>(stringId & 0x0F);
+
+        for (WORD index = 0; index < 16; ++index)
+        {
+            if (static_cast<size_t>(end - cursor) < sizeof(WORD))
+            {
+                return {};
+            }
+
+            WORD characterCount = 0;
+            std::memcpy(&characterCount, cursor, sizeof(characterCount));
+            cursor += sizeof(WORD);
+
+            const size_t stringBytes =
+                static_cast<size_t>(characterCount) * sizeof(wchar_t);
+            if (static_cast<size_t>(end - cursor) < stringBytes)
+            {
+                return {};
+            }
+
+            if (index == targetIndex)
+            {
+                return std::wstring(
+                    reinterpret_cast<const wchar_t*>(cursor), characterCount);
+            }
+            cursor += stringBytes;
+        }
+
+        return {};
+    }
+
+    void InitializeApplicationLocalization()
+    {
+        const SupportedLocale locale = SelectApplicationLocale();
+        g_appLocale = locale.tag;
+        g_appTitle = LoadLocalizedString(IDS_APP_TITLE, locale.languageId);
+        if (g_appTitle.empty())
+        {
+            g_appTitle = L"My Website";
+        }
+
+        OutputDebugStringW((L"MySiteApp: selected UI locale " + g_appLocale + L"\n").c_str());
+    }
 
     void ShowHresultError(const wchar_t* action, HRESULT error)
     {
@@ -42,7 +216,7 @@ namespace
             L"%s\n\nHRESULT: 0x%08X\n\nCheck that the Microsoft Edge WebView2 Evergreen Runtime is installed.",
             action,
             static_cast<unsigned int>(error));
-        MessageBoxW(g_window, message, L"MySiteApp", MB_OK | MB_ICONERROR);
+        MessageBoxW(g_window, message, g_appTitle.c_str(), MB_OK | MB_ICONERROR);
     }
 
     std::wstring GetWebViewUserDataFolder()
@@ -420,7 +594,9 @@ namespace
                                     return result;
                                 }
 
-                                return g_webView->Navigate(kInitialUrl);
+                                const std::wstring initialUrl =
+                                    L"https://appassets.example/index.html?locale=" + g_appLocale;
+                                return g_webView->Navigate(initialUrl.c_str());
                             }).Get());
                 }).Get());
     }
@@ -474,11 +650,12 @@ namespace
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 {
     g_instance = instance;
+    InitializeApplicationLocalization();
 
     const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(comResult))
     {
-        MessageBoxW(nullptr, L"COM initialization failed.", L"MySiteApp", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"COM initialization failed.", g_appTitle.c_str(), MB_OK | MB_ICONERROR);
         return 1;
     }
 
@@ -496,7 +673,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     if (!RegisterClassExW(&windowClass))
     {
-        MessageBoxW(nullptr, L"Unable to register the main window class.", L"MySiteApp", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"Unable to register the main window class.", g_appTitle.c_str(), MB_OK | MB_ICONERROR);
         CoUninitialize();
         return 1;
     }
@@ -507,7 +684,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
     HWND hwnd = CreateWindowExW(
         0,
         kWindowClassName,
-        kWindowTitle,
+        g_appTitle.c_str(),
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
@@ -520,7 +697,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 
     if (hwnd == nullptr)
     {
-        MessageBoxW(nullptr, L"Unable to create the main window.", L"MySiteApp", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"Unable to create the main window.", g_appTitle.c_str(), MB_OK | MB_ICONERROR);
         CoUninitialize();
         return 1;
     }

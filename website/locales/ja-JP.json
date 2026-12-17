@@ -1,0 +1,11 @@
+{
+  "pageTitle": "WebView2 へようこそ",
+  "eyebrow": "WIN32 · C++ · WEBVIEW2",
+  "heading": "こんにちは、世界！",
+  "intro": "このページは Windows 実行ファイルの .rsrc セクションに直接埋め込まれています。実行時に HTML ファイルをディスクへ展開しません。",
+  "clickButton": "クリック",
+  "initialMessage": "ウェブサイトは正常に動作しています。",
+  "footer": "ウェブサイト用の小さなネイティブシェル。",
+  "clickMessageOne": "JavaScript からこんにちは — {count} 回クリックしました。",
+  "clickMessageMany": "JavaScript からこんにちは — {count} 回クリックしました。"
+}

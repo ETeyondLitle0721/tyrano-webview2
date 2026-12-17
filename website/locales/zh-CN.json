@@ -1,0 +1,11 @@
+{
+  "pageTitle": "WebView2 欢迎页",
+  "eyebrow": "WIN32 · C++ · WEBVIEW2",
+  "heading": "你好，世界！",
+  "intro": "这个页面直接嵌入在 Windows 可执行文件的 .rsrc 资源区中。程序运行时不会释放 HTML 文件到磁盘。",
+  "clickButton": "点我一下",
+  "initialMessage": "网站已经成功运行。",
+  "footer": "一个轻量的原生网站外壳。",
+  "clickMessageOne": "来自 JavaScript 的问候 — 你点击了 {count} 次。",
+  "clickMessageMany": "来自 JavaScript 的问候 — 你点击了 {count} 次。"
+}

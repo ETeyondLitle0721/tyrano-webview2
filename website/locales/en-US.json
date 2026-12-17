@@ -1,0 +1,11 @@
+{
+  "pageTitle": "Hello from WebView2",
+  "eyebrow": "WIN32 · C++ · WEBVIEW2",
+  "heading": "Hello, World!",
+  "intro": "This page is embedded inside the Windows executable and served directly from its .rsrc section. No HTML files are extracted at runtime.",
+  "clickButton": "Click me",
+  "initialMessage": "Your website is running.",
+  "footer": "A tiny native shell for your website.",
+  "clickMessageOne": "Hello from JavaScript — clicked {count} time.",
+  "clickMessageMany": "Hello from JavaScript — clicked {count} times."
+}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,16 +10,13 @@
 </head>
 <body>
   <main class="card">
-    <div class="eyebrow">WIN32 · C++ · WEBVIEW2</div>
+    <div class="eyebrow" data-i18n="eyebrow">WIN32 · C++ · WEBVIEW2</div>
     <div class="mark" aria-hidden="true">W</div>
-    <h1>Hello, World!</h1>
-    <p class="intro">
-      This page is embedded inside the Windows executable and served directly
-      from its <code>.rsrc</code> section. No HTML files are extracted at runtime.
-    </p>
-    <button id="hello-button" type="button">Click me</button>
-    <p id="message" class="message" aria-live="polite">Your website is running.</p>
-    <div class="footer">A tiny native shell for your website.</div>
+    <h1 data-i18n="heading">Hello, World!</h1>
+    <p class="intro" data-i18n="intro">This page is embedded inside the Windows executable and served directly from its .rsrc section. No HTML files are extracted at runtime.</p>
+    <button id="hello-button" type="button" data-i18n="clickButton">Click me</button>
+    <p id="message" class="message" aria-live="polite" data-i18n="initialMessage">Your website is running.</p>
+    <div class="footer" data-i18n="footer">A tiny native shell for your website.</div>
   </main>
 </body>
 </html>
