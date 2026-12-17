@@ -66,7 +66,7 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($packageName)) {
               $packageName = "com.eteyondlitle.tyrano.novecole$env:GAME_ID"
           }
-          $tag = "build-" + [guid]::NewGuid().ToString("N")
+          $tag = "build-" + [guid]::NewGuid().ToString("N").Substring(0, 8)
           "package_name=$packageName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
