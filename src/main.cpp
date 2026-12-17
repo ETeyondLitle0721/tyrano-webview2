@@ -87,8 +87,10 @@ namespace
         std::wstring output(input.size() + 1, L'\0');
         DWORD outputLength = static_cast<DWORD>(output.size());
 
+        // UrlUnescapeW declares its input buffer as PWSTR (mutable).
+        // std::wstring::data() is writable in C++17 and later.
         HRESULT result = UrlUnescapeW(
-            input.c_str(), output.data(), &outputLength, URL_UNESCAPE_AS_UTF8);
+            input.data(), output.data(), &outputLength, URL_UNESCAPE_AS_UTF8);
         if (FAILED(result))
         {
             return false;
