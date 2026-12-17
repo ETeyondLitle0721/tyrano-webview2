@@ -179,6 +179,42 @@ function downloadFile(url, destination, headers = {}, onProgress = null) {
     });
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+const JPEG_SIGNATURE = Buffer.from([0xFF, 0xD8, 0xFF]);
+const GIF_SIGNATURE = Buffer.from([0x47, 0x49, 0x46, 0x38]);
+const BMP_SIGNATURE = Buffer.from([0x42, 0x4D]);
+
+function readFileHeader(filePath, length) {
+    const handle = fs.openSync(filePath, "r");
+    try {
+        const header = Buffer.alloc(length);
+        const bytesRead = fs.readSync(handle, header, 0, length, 0);
+        return bytesRead === length ? header : Buffer.alloc(0);
+    } finally {
+        fs.closeSync(handle);
+    }
+}
+
+function assertNonEmptyFile(filePath, label) {
+    if (fs.statSync(filePath).size === 0) throw new Error(`${label} 下载结果为空: ${filePath}`);
+}
+
+function assertPngFile(filePath, label) {
+    assertNonEmptyFile(filePath, label);
+    const header = readFileHeader(filePath, PNG_SIGNATURE.length);
+    if (!header.equals(PNG_SIGNATURE)) throw new Error(`${label} 不是有效的 PNG 文件: ${filePath}`);
+}
+
+function assertImageFile(filePath, label) {
+    assertNonEmptyFile(filePath, label);
+    const header = readFileHeader(filePath, 8);
+    const valid = header.equals(PNG_SIGNATURE)
+        || header.subarray(0, JPEG_SIGNATURE.length).equals(JPEG_SIGNATURE)
+        || header.subarray(0, GIF_SIGNATURE.length).equals(GIF_SIGNATURE)
+        || header.subarray(0, BMP_SIGNATURE.length).equals(BMP_SIGNATURE);
+    if (!valid) throw new Error(`${label} 不是有效的图片文件: ${filePath}`);
+}
+
 function isInsideDirectory(root, target) {
     const relative = path.relative(root, target);
     return relative !== "" && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
@@ -433,27 +469,44 @@ async function stagePrepare(id, localElectronFile, metadata) {
             "tyrano.icns", "tyrano.ico"
         ]);
         let extractedCount = 0;
+        let skippedCount = 0;
+        const invalidSegmentPattern = /[\u0000-\u001F\u007F<>:|?*"]/;
         for (const packedPath of asar.listPackage(asarPath)) {
             const relative = packedPath.replace(/^[\\/]/, "").replace(/\\/g, "/");
             if (!relative || excludedRootFiles.has(relative) || relative.startsWith("node_modules/")) continue;
 
+            if (relative.split("/").some((segment) => invalidSegmentPattern.test(segment))) {
+                logger.twarn("跳过 ASAR 中名称包含不合法字符的路径:", relative);
+                skippedCount++;
+                continue;
+            }
+
             const target = safeAsarTarget(WEBSITE_DIR, relative);
             if (!target) {
                 logger.twarn("跳过 ASAR 中不安全的路径:", relative);
+                skippedCount++;
                 continue;
             }
 
             const info = asar.statFile(asarPath, packedPath.replace(/^[\\/]/, ""));
             if ("files" in info || "link" in info) continue;
 
+            const content = asar.extractFile(asarPath, packedPath.replace(/^[\\/]/, ""));
+            if (!content.length) {
+                logger.twarn("跳过 ASAR 中的空文件:", relative);
+                skippedCount++;
+                continue;
+            }
+
             fs.mkdirSync(path.dirname(target), { recursive: true });
-            fs.writeFileSync(target, asar.extractFile(asarPath, packedPath.replace(/^[\\/]/, "")));
+            fs.writeFileSync(target, content);
             extractedCount++;
         }
-        logger.tlog("asar", `${extractedCount} 个文件已提取到 website/`);
+        logger.tlog("asar", `${extractedCount} 个文件已提取到 website/，跳过 ${skippedCount} 个`);
 
         const iconPath = path.join(WEBSITE_DIR, "icon.png");
         await downloadFile(metadata.download_info.icon, iconPath);
+        assertPngFile(iconPath, "icon.png");
         const appIconPath = path.join(ROOT, "resources", "app.ico");
         const iconData = await pngToIco(iconPath);
         if (!iconData?.length) throw new Error("图标转换结果为空，无法生成 app.ico。");
@@ -462,6 +515,7 @@ async function stagePrepare(id, localElectronFile, metadata) {
 
         const coverPath = path.join(WEBSITE_DIR, "cover.png");
         await downloadFile(metadata.game_info.cover, coverPath);
+        assertImageFile(coverPath, "cover.png");
         logger.tlog("cover", "ready");
 
         const configPath = path.join(WEBSITE_DIR, "data", "system", "Config.tjs");
