@@ -1,6 +1,7 @@
-/build/
-/packages/
-/out/
-.vs/
-*.user
-*.suo
+node_modules/
+build/
+dist/
+packages/
+game-metadata.json
+*.log
+website/cover.png

@@ -8,6 +8,11 @@ endif()
 
 set(WEBVIEW2_ROOT "" CACHE PATH "Path to the extracted Microsoft.Web.WebView2 NuGet package")
 set(WEBVIEW2_VERSION "1.0.4402.50")
+set(APP_GAME_ID "0" CACHE STRING "NovelGame work ID embedded in this build")
+
+if(NOT APP_GAME_ID MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "APP_GAME_ID must be a numeric game/work ID.")
+endif()
 
 if(NOT WEBVIEW2_ROOT)
     message(FATAL_ERROR "Set WEBVIEW2_ROOT to the extracted Microsoft.Web.WebView2 NuGet package directory.")
@@ -108,6 +113,7 @@ target_compile_definitions(MySiteApp PRIVATE
     _UNICODE
     WIN32_LEAN_AND_MEAN
     NOMINMAX
+    APP_GAME_ID=${APP_GAME_ID}
 )
 
 if(MSVC)
@@ -133,3 +139,4 @@ target_link_libraries(MySiteApp PRIVATE
 
 message(STATUS "Embedding ${WEBSITE_ASSET_COUNT} website asset(s) into .rsrc")
 message(STATUS "Using WebView2 SDK ${WEBVIEW2_VERSION}")
+message(STATUS "Embedding NovelGame work ID ${APP_GAME_ID}")

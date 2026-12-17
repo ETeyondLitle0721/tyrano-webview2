@@ -1,0 +1,16 @@
+{
+  "name": "tyrano-webview2-windows",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "clean": "node scripts/clean.js"
+  },
+  "dependencies": {
+    "@electron/asar": "4.3.4",
+    "axios": "1.22.0",
+    "chalk": "6.0.1",
+    "yauzl": "3.4.0"
+  }
+}

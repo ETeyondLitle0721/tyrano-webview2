@@ -1,5 +1,9 @@
 #define _WIN32_WINNT 0x0A00
 
+#ifndef APP_GAME_ID
+#define APP_GAME_ID 0
+#endif
+
 #include <windows.h>
 #include <shlwapi.h>
 #include <wrl.h>
@@ -236,8 +240,10 @@ namespace
         }
         localAppData.resize(written);
 
+        // Keep cookies, LocalStorage and game settings isolated per game.
         std::filesystem::path userDataPath =
-            std::filesystem::path(localAppData) / L"MySiteApp" / L"WebView2";
+            std::filesystem::path(localAppData) / L"NovelGameLauncher" /
+            std::to_wstring(static_cast<unsigned long long>(APP_GAME_ID)) / L"WebView2";
 
         std::error_code error;
         std::filesystem::create_directories(userDataPath, error);
@@ -388,7 +394,18 @@ namespace
         if (extension == L".woff") return L"font/woff";
         if (extension == L".woff2") return L"font/woff2";
         if (extension == L".wasm") return L"application/wasm";
-        if (extension == L".txt") return L"text/plain; charset=utf-8";
+        if (extension == L".txt" || extension == L".ks" || extension == L".tjs") return L"text/plain; charset=utf-8";
+        if (extension == L".xml") return L"application/xml; charset=utf-8";
+        if (extension == L".mp3") return L"audio/mpeg";
+        if (extension == L".ogg" || extension == L".oga") return L"audio/ogg";
+        if (extension == L".wav") return L"audio/wav";
+        if (extension == L".m4a") return L"audio/mp4";
+        if (extension == L".mp4" || extension == L".m4v") return L"video/mp4";
+        if (extension == L".webm") return L"video/webm";
+        if (extension == L".ttf") return L"font/ttf";
+        if (extension == L".otf") return L"font/otf";
+        if (extension == L".eot") return L"application/vnd.ms-fontobject";
+        if (extension == L".pdf") return L"application/pdf";
         return L"application/octet-stream";
     }
 
@@ -510,29 +527,15 @@ namespace
 
     HRESULT ConfigureWebView(ICoreWebView2* webView)
     {
-        // Prefer the newer source-kind filter API; fall back for older
-        // Evergreen Runtime installations.
-        ComPtr<ICoreWebView2_22> webView22;
-        if (SUCCEEDED(webView->QueryInterface(IID_PPV_ARGS(&webView22))))
+        // Intercept every request type for the private virtual host. Filtering
+        // only DOCUMENT requests would leave JS, CSS, images, audio and game
+        // data outside the embedded .rsrc resource handler.
+        HRESULT filterResult = webView->AddWebResourceRequestedFilter(
+            L"https://appassets.example/*",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+        if (FAILED(filterResult))
         {
-            HRESULT filterResult = webView22->AddWebResourceRequestedFilterWithRequestSourceKinds(
-                L"https://appassets.example/*",
-                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT);
-            if (FAILED(filterResult))
-            {
-                return filterResult;
-            }
-        }
-        else
-        {
-            HRESULT filterResult = webView->AddWebResourceRequestedFilter(
-                L"https://appassets.example/*",
-                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
-            if (FAILED(filterResult))
-            {
-                return filterResult;
-            }
+            return filterResult;
         }
 
         return webView->add_WebResourceRequested(

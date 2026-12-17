@@ -1,80 +1,123 @@
-# MySiteApp
+# Tyrano WebView2 (Windows)
 
-A minimal Win32 + C++20 + WebView2 host. All files under `website/` are compiled into the executable's PE `.rsrc` section as integer-ID `RCDATA` resources. The host serves them through WebView2's `WebResourceRequested` event. No local HTTP server is started and no website files are extracted to disk.
+A Windows-only native shell for the NovelGame launcher. Node.js is used only during the build to fetch metadata, download and unpack the original Electron distribution, extract `app.asar`, patch game settings, and inject the game metadata. The final application is compiled by MSVC as a native Win32 executable and embeds the website under the PE `.rsrc` section.
+
+The distributed EXE does **not** include Node.js, Rust, Tauri, Electron, or a bundled Chromium runtime. The target PC must have the Microsoft Edge WebView2 Evergreen Runtime available.
+
+## Build with GitHub Actions
+
+1. Push this repository to GitHub.
+2. Open **Actions → Build Windows portable app → Run workflow**.
+3. Enter the NovelGame `game_id` / `work_id` and a release name.
+4. The Windows runner installs Node build dependencies, downloads the pinned WebView2 SDK, runs the Node preparation pipeline, then invokes CMake/MSVC.
+5. The resulting `dist/NovelGame-<id>-portable.exe` is uploaded as an Actions artifact and attached to a GitHub Release.
+
+Only `windows-2022` is used. Rust, Cargo, Tauri CLI, Android SDK, and Linux runners are not involved.
+
+## Local build
+
+Requirements:
+
+- Windows 10/11 or Windows Server
+- Node.js 22.12 or newer
+- npm
+- Visual Studio 2022 C++ build tools and Windows SDK
+- CMake 3.24+
+- WebView2 SDK NuGet package `Microsoft.Web.WebView2 1.0.4402.50`
+
+Install the build-only JavaScript dependencies:
+
+```powershell
+npm install
+```
+
+Download and extract the WebView2 NuGet package, then set its extracted directory as `WEBVIEW2_ROOT`:
+
+```powershell
+$env:WEBVIEW2_ROOT = "C:\path\to\Microsoft.Web.WebView2.1.0.4402.50"
+node scripts/build.js all 14813
+```
+
+You can also run individual stages:
+
+```powershell
+node scripts/build.js metadata 14813
+node scripts/build.js prepare 14813
+node scripts/build.js build 14813
+```
+
+`build` expects `game-metadata.json` and a prepared `website/` directory from the earlier stages.
 
 ## Project layout
 
 ```text
-MySiteApp/
+.
 ├── .github/workflows/build.yml
 ├── resources/
 │   ├── app.rc
 │   ├── resource.h
-│   └── locales/
-│       ├── zh-CN.rc
-│       ├── zh-TW.rc
-│       ├── en-US.rc
-│       └── ja-JP.rc
-├── src/main.cpp
+│   └── locales/             # Generated localized native window titles
+├── scripts/
+│   ├── build.js             # Metadata, download, ASAR extraction, CMake/MSVC
+│   ├── clean.js
+│   └── depends/logger.js
+├── src/
+│   └── main.cpp             # Win32 + WebView2 host
 ├── website/
-│   ├── index.html
-│   ├── assets/
-│   │   ├── app.js
-│   │   └── style.css
-│   └── locales/
-│       ├── zh-CN.json
-│       ├── zh-TW.json
-│       ├── en-US.json
-│       └── ja-JP.json
-└── CMakeLists.txt
+│   ├── index.html           # Launcher template; GAME object injected at build time
+│   └── game.html            # Game page template
+├── CMakeLists.txt
+└── package.json
 ```
 
-## Shared localization strategy
+## Build pipeline
 
-At startup, the native host calls `GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, ...)` and reads the user's preferred UI language list in preference order. It selects the first language family for which this app ships a translation:
-
-- `zh-CN`, `zh-Hans`, and other Simplified Chinese variants -> `zh-CN`
-- `zh-TW`, `zh-HK`, `zh-MO`, and `zh-Hant` variants -> `zh-TW`
-- `ja-*` -> `ja-JP`
-- `en-*` -> `en-US`
-- If none match -> `en-US`
-
-The selected locale is used in two places, so the app title and website always agree:
-
-1. **Native window title:** `resources/locales/*.rc` contains language-specific Win32 `STRINGTABLE` resources. The host uses `FindResourceExW` with the selected `LANGID` to load `IDS_APP_TITLE`.
-2. **Website translations:** The host navigates to `index.html?locale=<tag>`. `website/assets/app.js` reads that same locale and fetches the matching `website/locales/<tag>.json` resource from the embedded `.rsrc` section.
-
-To change a native app name, edit the matching `resources/locales/<tag>.rc`. To change website text, edit the matching `website/locales/<tag>.json`. Both use the exact same selected locale. The translations are intentionally maintained separately because Win32 resource strings and web UI text are different layers.
-
-The locale RC files are included by `resources/app.rc`; CMake tracks them as resource compile dependencies. The website JSON files are automatically embedded because CMake recursively scans `website/`.
-
-## Build
-
-The GitHub Actions workflow builds x64 on `windows-2022` using MSVC and CMake. Push this project to a GitHub repository, then open **Actions** and download the `MySiteApp-win-x64` artifact. The workflow downloads a pinned WebView2 SDK NuGet package during the build.
-
-For a local Windows build with Visual Studio 2022 Build Tools and CMake installed:
-
-```powershell
-$version = "1.0.4402.50"
-nuget install Microsoft.Web.WebView2 -Version $version -OutputDirectory packages
-
-cmake -S . -B build -A x64 `
-  "-DWEBVIEW2_ROOT=$PWD/packages/Microsoft.Web.WebView2.$version"
-
-cmake --build build --config Release
+```text
+NovelGame game_id
+    ↓
+Node.js: fetch metadata and Electron download URL
+    ↓
+Node.js: download ZIP → extract app.asar → extract game assets into website/
+    ↓
+Node.js: patch Config.tjs → download cover → inject GAME.id / GAME.work_id
+    ↓
+Node.js: generate zh-CN / zh-TW / en-US / ja-JP native title resources
+    ↓
+CMake: scan website/** and generate integer-ID RCDATA resources
+    ↓
+RC compiler + MSVC: link the resources and Win32/WebView2 host
+    ↓
+NovelGame-<id>-portable.exe
 ```
 
-## Runtime requirement
+## Game metadata contract
 
-The executable uses the system-installed **Microsoft Edge WebView2 Evergreen Runtime**. The runtime itself is not included in the executable. The WebView2 user data (cookies, local storage, cache, etc.) is stored under `%LOCALAPPDATA%\MySiteApp\WebView2`.
+The build script injects a single global `GAME` object into `website/index.html`:
 
-## Adding website files
+```js
+const GAME = {
+    id: 14813,       // Canonical NovelGame ID
+    work_id: 14813,  // Same ID under the API's historical parameter name
+    cover: "./cover.png",
+    author: "...",
+    author_id: 123,
+    titles: {},
+    intros: {}
+};
+```
 
-Put HTML, CSS, JavaScript, images, fonts, and translation JSON files under `website/`. CMake recursively embeds all files and generates the URL-path-to-resource-ID mapping. Use regular root-relative URLs, for example `/assets/style.css`, `/assets/app.js`, and `/locales/zh-CN.json`.
+The launcher uses `GAME.work_id` for NovelGame translation API parameters. It no longer derives that value from a Tauri application identifier or from the executable/package name.
+
+## Runtime behavior
+
+- The app reads Windows user-preferred UI languages and selects the first supported locale.
+- The same selected locale is used for the native window title and as the launcher's initial UI language. A language saved by the launcher still takes precedence for the website UI.
+- Web content is served from the EXE's `.rsrc` section through WebView2 `WebResourceRequested`; no website files are extracted at runtime and no local HTTP server is started.
+- WebView2 user data is isolated by `game_id` under `%LOCALAPPDATA%\NovelGameLauncher\<game_id>\WebView2`.
+- Every request under the private virtual host is intercepted, including HTML, CSS, JavaScript, images, audio, video, fonts, and game data.
 
 ## Notes
 
-- This is an x64 starter project.
-- The WebView2 Loader is statically linked, but the WebView2 browser runtime remains a system dependency.
-- The sample only intercepts `https://appassets.example/*`.
-- The locale is selected once at application startup. Changing Windows preferred languages while the app is running takes effect the next time the app starts.
+- The build script is designed for Windows because the final product is a Win32 application. GitHub Actions runs the whole preparation and compile pipeline on one Windows runner.
+- The final EXE statically links the WebView2 loader library, but it does not include the WebView2 browser runtime.
+- The executable currently uses the standard Windows application icon; the game cover is embedded and shown in the launcher. Custom `.ico` generation can be added separately.
