@@ -41,6 +41,8 @@ set(APP_PACKAGE_NAME_RC "${APP_PACKAGE_NAME}")
 string(REPLACE "\\" "\\\\" APP_PACKAGE_NAME_RC "${APP_PACKAGE_NAME_RC}")
 string(REPLACE "\"" "\\\"" APP_PACKAGE_NAME_RC "${APP_PACKAGE_NAME_RC}")
 
+set(APP_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/app.ico")
+
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/version.rc.in"
     "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
@@ -131,7 +133,7 @@ set(LOCALIZED_RESOURCE_SCRIPTS
 # app.rc includes the per-language string tables. Track those include files so
 # editing a translation triggers a resource recompilation.
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/resources/app.rc"
-    APPEND PROPERTY OBJECT_DEPENDS "${LOCALIZED_RESOURCE_SCRIPTS};${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.rc")
+    APPEND PROPERTY OBJECT_DEPENDS "${LOCALIZED_RESOURCE_SCRIPTS}")
 
 add_executable(MySiteApp WIN32
     src/main.cpp

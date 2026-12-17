@@ -81,7 +81,7 @@ Node.js: download ZIP → extract app.asar → extract game assets into website/
     ↓
 Node.js: patch Config.tjs → download cover → inject GAME.id / GAME.work_id
     ↓
-Node.js: generate zh-CN / zh-TW / en-US / ja-JP native title resources
+Node.js: generate zh-CN / zh-TW / en-US / ja-JP / ... native title resources
     ↓
 CMake: scan website/** and generate integer-ID RCDATA resources
     ↓

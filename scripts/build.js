@@ -455,7 +455,9 @@ async function stagePrepare(id, localElectronFile, metadata) {
         const iconPath = path.join(WEBSITE_DIR, "icon.png");
         await downloadFile(metadata.download_info.icon, iconPath);
         const appIconPath = path.join(ROOT, "resources", "app.ico");
-        fs.writeFileSync(appIconPath, await pngToIco(iconPath));
+        const iconData = await pngToIco(iconPath);
+        if (!iconData?.length) throw new Error("图标转换结果为空，无法生成 app.ico。");
+        fs.writeFileSync(appIconPath, iconData);
         logger.tlog("icon", "ready");
 
         const coverPath = path.join(WEBSITE_DIR, "cover.png");
