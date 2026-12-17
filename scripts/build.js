@@ -534,7 +534,7 @@ async function stageBuild(id) {
     ]);
     logger.tinfo("Version:", appVersion);
     logger.tinfo("Package:", appPackageName);
-    await runCommand("cmake", ["--build", buildDirectory, "--config", "Release"]);
+    await runCommand("cmake", ["--build", buildDirectory, "--config", "Release", "/v:n"]);
 
     const builtExe = path.join(buildDirectory, "Release", "MySiteApp.exe");
     if (!fs.existsSync(builtExe)) throw new Error(`编译完成但没有找到 EXE: ${builtExe}`);
