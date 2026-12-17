@@ -4,6 +4,7 @@
 #include <shlwapi.h>
 #include <wrl.h>
 #include <WebView2.h>
+#include "website_resources.h"
 
 #include <algorithm>
 #include <cwchar>
@@ -265,22 +266,44 @@ namespace
             return result;
         }
 
+        const std::wstring requestedUri(rawUri);
         std::wstring assetPath;
         const bool validAssetUrl = GetAssetPathFromUrl(rawUri, assetPath);
         CoTaskMemFree(rawUri);
 
         if (!validAssetUrl)
         {
+            OutputDebugStringW((L"MySiteApp: rejected asset URL: " + requestedUri + L"\n").c_str());
             return SetWebResourceResponse(
                 args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
         }
 
-        const std::wstring resourceName = L"website/" + assetPath;
+        // Resolve the URL path through the generated path -> numeric resource-ID
+        // table. Integer IDs are more reliable than string resource names for
+        // paths containing slashes and avoid PE resource-name collation quirks.
+        const WebsiteResourceEntry* assetEntry = nullptr;
+        for (const auto& entry : kWebsiteResources)
+        {
+            if (assetPath == entry.path)
+            {
+                assetEntry = &entry;
+                break;
+            }
+        }
+
+        if (assetEntry == nullptr)
+        {
+            OutputDebugStringW((L"MySiteApp: no resource mapping for URL path: " + assetPath + L"\n").c_str());
+            return SetWebResourceResponse(
+                args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
+        }
+
         HRSRC resource = FindResourceW(
-            g_instance, resourceName.c_str(), RT_RCDATA);
+            g_instance, MAKEINTRESOURCEW(assetEntry->id), RT_RCDATA);
 
         if (resource == nullptr)
         {
+            OutputDebugStringW((L"MySiteApp: FindResourceW failed for URL path: " + assetPath + L"\n").c_str());
             return SetWebResourceResponse(
                 args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
         }
@@ -292,6 +315,7 @@ namespace
 
         if (resourceData == nullptr || resourceSize == 0)
         {
+            OutputDebugStringW((L"MySiteApp: resource has no data: " + assetPath + L"\n").c_str());
             return SetWebResourceResponse(
                 args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
         }

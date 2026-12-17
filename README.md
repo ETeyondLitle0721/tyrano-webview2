@@ -2,7 +2,7 @@
 
 A minimal Win32 + C++20 + WebView2 host. All files under `website/` are compiled into the executable's PE `.rsrc` section as `RCDATA` resources.
 
-At runtime the app navigates to `https://appassets.example/index.html`. The `WebResourceRequested` handler maps that virtual origin to resources embedded in the executable. It does **not** start a local HTTP server and does **not** extract website files to disk.
+At runtime the app navigates to `https://appassets.example/index.html`. The `WebResourceRequested` handler maps that virtual origin to integer-ID `RCDATA` resources embedded in the executable. A generated lookup table maps URL paths such as `assets/app.js` to their resource IDs. It does **not** start a local HTTP server and does **not** extract website files to disk.
 
 ## Project layout
 
@@ -18,7 +18,7 @@ MySiteApp/
 └── CMakeLists.txt
 ```
 
-CMake scans `website/` recursively and generates `website_resources.rc`; you do not need to edit a resource script when adding files. For example, `website/images/logo.png` becomes the resource named `website/images/logo.png`.
+CMake scans `website/` recursively and generates `website_resources.rc` plus `website_resources.h`; each asset is stored as an integer-ID `RCDATA` resource, and the generated header maps URL paths to those IDs. This avoids relying on named PE resources for paths. You do not need to edit a resource script or header when adding files.
 
 ## Build
 
