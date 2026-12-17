@@ -4,12 +4,22 @@ on:
   workflow_dispatch:
     inputs:
       game_id:
-        description: "NovelGame 游戏 ID / work_id"
+        description: "NovelGame 游戏 ID"
         required: true
         type: string
       release_name:
         description: "GitHub Release 名称"
         required: true
+        type: string
+      version:
+        description: "应用版本号"
+        required: false
+        default: "1.0.0"
+        type: string
+      package_name:
+        description: "应用包名（留空则使用 com.eteyondlitle.tyrano.novecole<game_id>）"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -45,10 +55,27 @@ jobs:
           Expand-Archive -LiteralPath $packageFile -DestinationPath $packageRoot -Force
           "WEBVIEW2_ROOT=$packageRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      - name: Resolve package name and release tag
+        id: meta
+        shell: pwsh
+        env:
+          GAME_ID: ${{ inputs.game_id }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+        run: |
+          $packageName = $env:PACKAGE_NAME
+          if ([string]::IsNullOrWhiteSpace($packageName)) {
+              $packageName = "com.eteyondlitle.tyrano.novecole$env:GAME_ID"
+          }
+          $tag = "build-" + [guid]::NewGuid().ToString("N")
+          "package_name=$packageName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
       - name: Build native Windows application
         shell: pwsh
         env:
           GAME_ID: ${{ inputs.game_id }}
+          APP_VERSION: ${{ inputs.version }}
+          APP_PACKAGE_NAME: ${{ steps.meta.outputs.package_name }}
         run: |
           if ($env:GAME_ID -notmatch '^\d+$') {
             throw "game_id must contain digits only."
@@ -66,7 +93,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.game_id }}
+          tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ inputs.release_name }}
           files: dist/*.exe
           fail_on_unmatched_files: true

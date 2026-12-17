@@ -491,7 +491,7 @@ async function stagePrepare(id, localElectronFile, metadata) {
         logger.tlog("index.html", `GAME.id/work_id=${id} 已注入`);
 
         writeLocalizedWindowTitles(metadata.game_info, metadata.download_info);
-        logger.tlog("resources/locales", "已生成四种语言的原生窗口标题");
+        logger.tlog("resources/locales", "已生成多语言的原生窗口标题");
         logger.tlog("prepare", "done");
     } finally {
         fs.rmSync(tempDirectory, { recursive: true, force: true });
@@ -509,14 +509,22 @@ async function stageBuild(id) {
         throw new Error("WEBVIEW2_ROOT 未设置或 SDK 不完整。请先下载并解压 Microsoft.Web.WebView2 NuGet SDK。");
     }
 
+    const appVersion = process.env.APP_VERSION?.trim() || "1.0.0";
+    const appPackageName = process.env.APP_PACKAGE_NAME?.trim()
+        || `com.eteyondlitle.tyrano.novecole${id}`;
+
     const buildDirectory = path.join(ROOT, "build");
     await runCommand("cmake", [
         "-S", ROOT,
         "-B", buildDirectory,
         "-A", "x64",
         `-DWEBVIEW2_ROOT=${webViewRoot}`,
-        `-DAPP_GAME_ID=${id}`
+        `-DAPP_GAME_ID=${id}`,
+        `-DAPP_VERSION=${appVersion}`,
+        `-DAPP_PACKAGE_NAME=${appPackageName}`
     ]);
+    logger.tinfo("Version:", appVersion);
+    logger.tinfo("Package:", appPackageName);
     await runCommand("cmake", ["--build", buildDirectory, "--config", "Release", "--parallel"]);
 
     const builtExe = path.join(buildDirectory, "Release", "MySiteApp.exe");

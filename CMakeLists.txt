@@ -14,6 +14,39 @@ if(NOT APP_GAME_ID MATCHES "^[0-9]+$")
     message(FATAL_ERROR "APP_GAME_ID must be a numeric game/work ID.")
 endif()
 
+set(APP_VERSION "1.0.0" CACHE STRING "Application version")
+set(APP_PACKAGE_NAME "" CACHE STRING "Application package name")
+
+if(NOT APP_PACKAGE_NAME)
+    set(APP_PACKAGE_NAME "com.eteyondlitle.tyrano.novecole${APP_GAME_ID}")
+endif()
+
+string(REGEX MATCHALL "[0-9]+" APP_VERSION_PARTS "${APP_VERSION}")
+list(LENGTH APP_VERSION_PARTS APP_VERSION_PARTS_COUNT)
+while(APP_VERSION_PARTS_COUNT LESS 4)
+    list(APPEND APP_VERSION_PARTS 0)
+    math(EXPR APP_VERSION_PARTS_COUNT "${APP_VERSION_PARTS_COUNT} + 1")
+endwhile()
+list(GET APP_VERSION_PARTS 0 APP_VERSION_PART_0)
+list(GET APP_VERSION_PARTS 1 APP_VERSION_PART_1)
+list(GET APP_VERSION_PARTS 2 APP_VERSION_PART_2)
+list(GET APP_VERSION_PARTS 3 APP_VERSION_PART_3)
+set(APP_VERSION_NUMERIC
+    "${APP_VERSION_PART_0},${APP_VERSION_PART_1},${APP_VERSION_PART_2},${APP_VERSION_PART_3}")
+
+set(APP_VERSION_RC "${APP_VERSION}")
+string(REPLACE "\\" "\\\\" APP_VERSION_RC "${APP_VERSION_RC}")
+string(REPLACE "\"" "\\\"" APP_VERSION_RC "${APP_VERSION_RC}")
+set(APP_PACKAGE_NAME_RC "${APP_PACKAGE_NAME}")
+string(REPLACE "\\" "\\\\" APP_PACKAGE_NAME_RC "${APP_PACKAGE_NAME_RC}")
+string(REPLACE "\"" "\\\"" APP_PACKAGE_NAME_RC "${APP_PACKAGE_NAME_RC}")
+
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/version.rc.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
+    @ONLY
+)
+
 if(NOT WEBVIEW2_ROOT)
     message(FATAL_ERROR "Set WEBVIEW2_ROOT to the extracted Microsoft.Web.WebView2 NuGet package directory.")
 endif()
@@ -104,6 +137,7 @@ add_executable(MySiteApp WIN32
     src/main.cpp
     resources/app.rc
     "${GENERATED_RESOURCE_FILE}"
+    "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
 )
 
 target_compile_features(MySiteApp PRIVATE cxx_std_20)
@@ -146,3 +180,5 @@ target_link_libraries(MySiteApp PRIVATE
 message(STATUS "Embedding ${WEBSITE_ASSET_COUNT} website asset(s) into .rsrc")
 message(STATUS "Using WebView2 SDK ${WEBVIEW2_VERSION}")
 message(STATUS "Embedding NovelGame work ID ${APP_GAME_ID}")
+message(STATUS "App version ${APP_VERSION}")
+message(STATUS "App package ${APP_PACKAGE_NAME}")
