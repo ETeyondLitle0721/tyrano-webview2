@@ -13,3 +13,4 @@
 #include "locales/fr-FR.rc"
 #include "locales/es-ES.rc"
 #include "locales/pt-BR.rc"
+#include "icon.rc"

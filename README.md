@@ -120,4 +120,4 @@ The launcher uses `GAME.work_id` for NovelGame translation API parameters. It no
 
 - The build script is designed for Windows because the final product is a Win32 application. GitHub Actions runs the whole preparation and compile pipeline on one Windows runner.
 - The final EXE statically links the WebView2 loader library, but it does not include the WebView2 browser runtime.
-- The executable currently uses the standard Windows application icon; the game cover is embedded and shown in the launcher. Custom `.ico` generation can be added separately.
+- The executable embeds a custom icon generated from `website/icon.png` (the game's PWA icon); `website/cover.png` is embedded separately and shown in the launcher. If the icon resource is missing, the app falls back to the standard Windows icon.

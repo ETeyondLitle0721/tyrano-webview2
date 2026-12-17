@@ -48,6 +48,7 @@ for (const file of ["zh-CN.rc", "zh-TW.rc", "en-US.rc", "ja-JP.rc", "ko-KR.rc", 
     fs.writeFileSync(path.join(ROOT, "resources", "locales", file), content, "utf8");
 }
 
+fs.rmSync(path.join(ROOT, "resources", "app.ico"), { force: true });
 fs.rmSync(path.join(ROOT, "game-metadata.json"), { force: true });
 fs.rmSync(path.join(ROOT, "dist"), { recursive: true, force: true });
 logger.tlog("clean", "website 生成资源、GAME 数据、元数据和 dist 已清理");

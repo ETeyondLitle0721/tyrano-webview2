@@ -1,5 +1,6 @@
 import * as asar from "@electron/asar";
 import yauzl from "yauzl";
+import pngToIco from "png-to-ico";
 import axios from "axios";
 import fs from "node:fs";
 import os from "node:os";
@@ -451,8 +452,14 @@ async function stagePrepare(id, localElectronFile, metadata) {
         }
         logger.tlog("asar", `${extractedCount} 个文件已提取到 website/`);
 
+        const iconPath = path.join(WEBSITE_DIR, "icon.png");
+        await downloadFile(metadata.download_info.icon, iconPath);
+        const appIconPath = path.join(ROOT, "resources", "app.ico");
+        fs.writeFileSync(appIconPath, await pngToIco(iconPath));
+        logger.tlog("icon", "ready");
+
         const coverPath = path.join(WEBSITE_DIR, "cover.png");
-        await downloadFile(metadata.download_info.icon, coverPath);
+        await downloadFile(metadata.game_info.cover, coverPath);
         logger.tlog("cover", "ready");
 
         const configPath = path.join(WEBSITE_DIR, "data", "system", "Config.tjs");
