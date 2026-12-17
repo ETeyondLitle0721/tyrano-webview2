@@ -28,7 +28,7 @@ using Microsoft::WRL::ComPtr;
 
 namespace
 {
-    constexpr wchar_t kWindowClassName[] = L"MySiteAppWindowClass";
+    constexpr wchar_t kWindowClassName[] = L"NovelGameLauncherWindowClass";
     constexpr wchar_t kAppOrigin[] = L"https://appassets.example";
 
     HINSTANCE g_instance = nullptr;
@@ -146,7 +146,7 @@ namespace
             MUI_LANGUAGE_NAME, &languageCount, nullptr, &bufferCharacters);
         if (!sizeResult && GetLastError() != ERROR_INSUFFICIENT_BUFFER)
         {
-            OutputDebugStringW(L"MySiteApp: GetUserPreferredUILanguages(size) failed.\n");
+            OutputDebugStringW(L"NovelGameLauncher: GetUserPreferredUILanguages(size) failed.\n");
             return languages;
         }
 
@@ -159,7 +159,7 @@ namespace
         if (!GetUserPreferredUILanguages(
                 MUI_LANGUAGE_NAME, &languageCount, buffer.data(), &bufferCharacters))
         {
-            OutputDebugStringW(L"MySiteApp: GetUserPreferredUILanguages(data) failed.\n");
+            OutputDebugStringW(L"NovelGameLauncher: GetUserPreferredUILanguages(data) failed.\n");
             return languages;
         }
 
@@ -251,7 +251,7 @@ namespace
             g_appTitle = L"NovelGame";
         }
 
-        OutputDebugStringW((L"MySiteApp: selected UI locale " + g_appLocale + L"\n").c_str());
+        OutputDebugStringW((L"NovelGameLauncher: selected UI locale " + g_appLocale + L"\n").c_str());
     }
 
     void ShowHresultError(const wchar_t* action, HRESULT error)
@@ -506,7 +506,7 @@ namespace
 
         if (!validAssetUrl)
         {
-            OutputDebugStringW((L"MySiteApp: rejected asset URL: " + requestedUri + L"\n").c_str());
+            OutputDebugStringW((L"NovelGameLauncher: rejected asset URL: " + requestedUri + L"\n").c_str());
             return SetWebResourceResponse(
                 args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
         }
@@ -526,7 +526,7 @@ namespace
 
         if (assetEntry == nullptr)
         {
-            OutputDebugStringW((L"MySiteApp: no resource mapping for URL path: " + assetPath + L"\n").c_str());
+            OutputDebugStringW((L"NovelGameLauncher: no resource mapping for URL path: " + assetPath + L"\n").c_str());
             return SetWebResourceResponse(
                 args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
         }
@@ -536,7 +536,7 @@ namespace
 
         if (resource == nullptr)
         {
-            OutputDebugStringW((L"MySiteApp: FindResourceW failed for URL path: " + assetPath + L"\n").c_str());
+            OutputDebugStringW((L"NovelGameLauncher: FindResourceW failed for URL path: " + assetPath + L"\n").c_str());
             return SetWebResourceResponse(
                 args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
         }
@@ -548,7 +548,7 @@ namespace
 
         if (resourceData == nullptr || resourceSize == 0)
         {
-            OutputDebugStringW((L"MySiteApp: resource has no data: " + assetPath + L"\n").c_str());
+            OutputDebugStringW((L"NovelGameLauncher: resource has no data: " + assetPath + L"\n").c_str());
             return SetWebResourceResponse(
                 args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
         }

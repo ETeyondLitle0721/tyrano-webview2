@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(MySiteApp LANGUAGES CXX RC)
+project(NovelGameLauncher LANGUAGES CXX RC)
 
 if(NOT WIN32)
-    message(FATAL_ERROR "MySiteApp is a Windows-only Win32/WebView2 application.")
+    message(FATAL_ERROR "NovelGameLauncher is a Windows-only Win32/WebView2 application.")
 endif()
 
 set(WEBVIEW2_ROOT "" CACHE PATH "Path to the extracted Microsoft.Web.WebView2 NuGet package")
@@ -135,22 +135,22 @@ set(LOCALIZED_RESOURCE_SCRIPTS
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/resources/app.rc"
     APPEND PROPERTY OBJECT_DEPENDS "${LOCALIZED_RESOURCE_SCRIPTS}")
 
-add_executable(MySiteApp WIN32
+add_executable(NovelGameLauncher WIN32
     src/main.cpp
     resources/app.rc
     "${GENERATED_RESOURCE_FILE}"
     "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
 )
 
-target_compile_features(MySiteApp PRIVATE cxx_std_20)
+target_compile_features(NovelGameLauncher PRIVATE cxx_std_20)
 
-target_include_directories(MySiteApp PRIVATE
+target_include_directories(NovelGameLauncher PRIVATE
     "${WEBVIEW2_INCLUDE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources"
 )
 
-target_compile_definitions(MySiteApp PRIVATE
+target_compile_definitions(NovelGameLauncher PRIVATE
     UNICODE
     _UNICODE
     WIN32_LEAN_AND_MEAN
@@ -159,7 +159,7 @@ target_compile_definitions(MySiteApp PRIVATE
 )
 
 if(MSVC)
-    target_compile_options(MySiteApp PRIVATE
+    target_compile_options(NovelGameLauncher PRIVATE
         /W4
         /permissive-
         /EHsc
@@ -167,12 +167,12 @@ if(MSVC)
     )
 
     # Static MSVC runtime: users do not need a separate VC++ CRT installer.
-    set_property(TARGET MySiteApp PROPERTY
+    set_property(TARGET NovelGameLauncher PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
     )
 endif()
 
-target_link_libraries(MySiteApp PRIVATE
+target_link_libraries(NovelGameLauncher PRIVATE
     "${WEBVIEW2_LOADER_LIB}"
     ole32
     shlwapi

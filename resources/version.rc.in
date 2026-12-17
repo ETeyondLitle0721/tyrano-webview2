@@ -22,7 +22,7 @@ BEGIN
             VALUE "CompanyName", "NovelGame"
             VALUE "FileDescription", "NovelGame Launcher"
             VALUE "FileVersion", "@APP_VERSION_RC@"
-            VALUE "InternalName", "MySiteApp"
+            VALUE "InternalName", "NovelGameLauncher"
             VALUE "OriginalFilename", "NovelGame-@APP_GAME_ID@-portable.exe"
             VALUE "PackageName", "@APP_PACKAGE_NAME_RC@"
             VALUE "ProductName", "NovelGame"
