@@ -87,6 +87,12 @@ set(LOCALIZED_RESOURCE_SCRIPTS
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/zh-TW.rc"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/en-US.rc"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/ja-JP.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/ko-KR.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/ru-RU.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/de-DE.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/fr-FR.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/es-ES.rc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/pt-BR.rc"
 )
 
 # app.rc includes the per-language string tables. Track those include files so

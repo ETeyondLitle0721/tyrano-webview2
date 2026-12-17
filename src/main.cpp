@@ -33,8 +33,8 @@ namespace
 
     HINSTANCE g_instance = nullptr;
     HWND g_window = nullptr;
-    std::wstring g_appLocale = L"en-US";
-    std::wstring g_appTitle = L"My Website";
+    std::wstring g_appLocale = L"ja-JP";
+    std::wstring g_appTitle = L"NovelGame";
 
     ComPtr<ICoreWebView2Environment> g_environment;
     ComPtr<ICoreWebView2Controller> g_controller;
@@ -55,6 +55,18 @@ namespace
         L"en-US", MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US) };
     constexpr SupportedLocale kLocaleJaJP{
         L"ja-JP", MAKELANGID(LANG_JAPANESE, SUBLANG_DEFAULT) };
+    constexpr SupportedLocale kLocaleKoKR{
+        L"ko-KR", MAKELANGID(LANG_KOREAN, SUBLANG_DEFAULT) };
+    constexpr SupportedLocale kLocaleRuRU{
+        L"ru-RU", MAKELANGID(LANG_RUSSIAN, SUBLANG_DEFAULT) };
+    constexpr SupportedLocale kLocaleDeDE{
+        L"de-DE", MAKELANGID(LANG_GERMAN, SUBLANG_GERMAN) };
+    constexpr SupportedLocale kLocaleFrFR{
+        L"fr-FR", MAKELANGID(LANG_FRENCH, SUBLANG_FRENCH) };
+    constexpr SupportedLocale kLocaleEsES{
+        L"es-ES", MAKELANGID(LANG_SPANISH, SUBLANG_SPANISH_MODERN) };
+    constexpr SupportedLocale kLocalePtBR{
+        L"pt-BR", MAKELANGID(LANG_PORTUGUESE, SUBLANG_PORTUGUESE_BRAZILIAN) };
 
     bool StartsWithLanguageTag(const std::wstring& value, const wchar_t* prefix)
     {
@@ -83,6 +95,36 @@ namespace
         if (StartsWithLanguageTag(languageTag, L"ja"))
         {
             return kLocaleJaJP;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"ko"))
+        {
+            return kLocaleKoKR;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"ru"))
+        {
+            return kLocaleRuRU;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"de"))
+        {
+            return kLocaleDeDE;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"fr"))
+        {
+            return kLocaleFrFR;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"es"))
+        {
+            return kLocaleEsES;
+        }
+
+        if (StartsWithLanguageTag(languageTag, L"pt"))
+        {
+            return kLocalePtBR;
         }
 
         if (StartsWithLanguageTag(languageTag, L"en"))
@@ -206,7 +248,7 @@ namespace
         g_appTitle = LoadLocalizedString(IDS_APP_TITLE, locale.languageId);
         if (g_appTitle.empty())
         {
-            g_appTitle = L"My Website";
+            g_appTitle = L"NovelGame";
         }
 
         OutputDebugStringW((L"MySiteApp: selected UI locale " + g_appLocale + L"\n").c_str());

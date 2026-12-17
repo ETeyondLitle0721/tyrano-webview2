@@ -294,6 +294,36 @@ function writeLocalizedWindowTitles(gameInfo, downloadInfo) {
             file: "ja-JP.rc",
             lang: "LANG_JAPANESE, SUBLANG_DEFAULT",
             title: gameInfo.ja?.title || fallback
+        },
+        {
+            file: "ko-KR.rc",
+            lang: "LANG_KOREAN, SUBLANG_DEFAULT",
+            title: gameInfo.ko?.title || fallback
+        },
+        {
+            file: "ru-RU.rc",
+            lang: "LANG_RUSSIAN, SUBLANG_DEFAULT",
+            title: gameInfo.ru?.title || fallback
+        },
+        {
+            file: "de-DE.rc",
+            lang: "LANG_GERMAN, SUBLANG_GERMAN",
+            title: gameInfo.de?.title || fallback
+        },
+        {
+            file: "fr-FR.rc",
+            lang: "LANG_FRENCH, SUBLANG_FRENCH",
+            title: gameInfo.fr?.title || fallback
+        },
+        {
+            file: "es-ES.rc",
+            lang: "LANG_SPANISH, SUBLANG_SPANISH_MODERN",
+            title: gameInfo.es?.title || fallback
+        },
+        {
+            file: "pt-BR.rc",
+            lang: "LANG_PORTUGUESE, SUBLANG_PORTUGUESE_BRAZILIAN",
+            title: gameInfo["pt-br"]?.title || fallback
         }
     ];
 

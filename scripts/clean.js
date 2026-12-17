@@ -22,12 +22,18 @@ if (fs.existsSync(WEBSITE_DIR)) {
     }
 }
 
-for (const file of ["zh-CN.rc", "zh-TW.rc", "en-US.rc", "ja-JP.rc"]) {
+for (const file of ["zh-CN.rc", "zh-TW.rc", "en-US.rc", "ja-JP.rc", "ko-KR.rc", "ru-RU.rc", "de-DE.rc", "fr-FR.rc", "es-ES.rc", "pt-BR.rc"]) {
     const source = {
-        "zh-CN.rc": ["LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED", "我的网站"],
-        "zh-TW.rc": ["LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL", "我的網站"],
+        "zh-CN.rc": ["LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED", "NovelGame"],
+        "zh-TW.rc": ["LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL", "NovelGame"],
         "en-US.rc": ["LANG_ENGLISH, SUBLANG_ENGLISH_US", "NovelGame"],
-        "ja-JP.rc": ["LANG_JAPANESE, SUBLANG_DEFAULT", "NovelGame"]
+        "ja-JP.rc": ["LANG_JAPANESE, SUBLANG_DEFAULT", "NovelGame"],
+        "ko-KR.rc": ["LANG_KOREAN, SUBLANG_DEFAULT", "NovelGame"],
+        "ru-RU.rc": ["LANG_RUSSIAN, SUBLANG_DEFAULT", "NovelGame"],
+        "de-DE.rc": ["LANG_GERMAN, SUBLANG_GERMAN", "NovelGame"],
+        "fr-FR.rc": ["LANG_FRENCH, SUBLANG_FRENCH", "NovelGame"],
+        "es-ES.rc": ["LANG_SPANISH, SUBLANG_SPANISH_MODERN", "NovelGame"],
+        "pt-BR.rc": ["LANG_PORTUGUESE, SUBLANG_PORTUGUESE_BRAZILIAN", "NovelGame"]
     }[file];
     const content = [
         "#pragma code_page(65001)",
