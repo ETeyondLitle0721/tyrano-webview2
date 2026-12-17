@@ -1,0 +1,514 @@
+#define _WIN32_WINNT 0x0A00
+
+#include <windows.h>
+#include <shlwapi.h>
+#include <wrl.h>
+#include <WebView2.h>
+
+#include <algorithm>
+#include <cwchar>
+#include <cwctype>
+#include <filesystem>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+
+using Microsoft::WRL::Callback;
+using Microsoft::WRL::ComPtr;
+
+namespace
+{
+    constexpr wchar_t kWindowClassName[] = L"MySiteAppWindowClass";
+    constexpr wchar_t kWindowTitle[] = L"MySiteApp - WebView2";
+    constexpr wchar_t kAppOrigin[] = L"https://appassets.example";
+    constexpr wchar_t kInitialUrl[] = L"https://appassets.example/index.html";
+
+    HINSTANCE g_instance = nullptr;
+    HWND g_window = nullptr;
+
+    ComPtr<ICoreWebView2Environment> g_environment;
+    ComPtr<ICoreWebView2Controller> g_controller;
+    ComPtr<ICoreWebView2> g_webView;
+    EventRegistrationToken g_webResourceRequestedToken{};
+
+    void ShowHresultError(const wchar_t* action, HRESULT error)
+    {
+        wchar_t message[512]{};
+        swprintf_s(
+            message,
+            L"%s\n\nHRESULT: 0x%08X\n\nCheck that the Microsoft Edge WebView2 Evergreen Runtime is installed.",
+            action,
+            static_cast<unsigned int>(error));
+        MessageBoxW(g_window, message, L"MySiteApp", MB_OK | MB_ICONERROR);
+    }
+
+    std::wstring GetWebViewUserDataFolder()
+    {
+        DWORD required = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+        if (required == 0)
+        {
+            return {};
+        }
+
+        std::wstring localAppData(required, L'\0');
+        DWORD written = GetEnvironmentVariableW(
+            L"LOCALAPPDATA", localAppData.data(), required);
+        if (written == 0 || written >= required)
+        {
+            return {};
+        }
+        localAppData.resize(written);
+
+        std::filesystem::path userDataPath =
+            std::filesystem::path(localAppData) / L"MySiteApp" / L"WebView2";
+
+        std::error_code error;
+        std::filesystem::create_directories(userDataPath, error);
+        if (error)
+        {
+            return {};
+        }
+
+        return userDataPath.wstring();
+    }
+
+    bool DecodeAndValidateAssetPath(std::wstring_view encodedPath, std::wstring& decodedPath)
+    {
+        std::wstring input(encodedPath);
+        // A NUL escape would truncate the decoded path when passed to Win32
+        // resource APIs, so reject it explicitly.
+        if (input.find(L"%00") != std::wstring::npos)
+        {
+            return false;
+        }
+
+        std::wstring output(input.size() + 1, L'\0');
+        DWORD outputLength = static_cast<DWORD>(output.size());
+
+        HRESULT result = UrlUnescapeW(
+            input.c_str(), output.data(), &outputLength, URL_UNESCAPE_AS_UTF8);
+        if (FAILED(result))
+        {
+            return false;
+        }
+
+        output.resize(outputLength);
+        if (output.empty())
+        {
+            output = L"index.html";
+        }
+
+        // Assets are addressed as URL paths, never as filesystem paths.
+        // Reject path separators and traversal segments that could escape the
+        // intended website/ resource namespace.
+        if (output.find(L'\\') != std::wstring::npos ||
+            output.find(L':') != std::wstring::npos ||
+            output.find(L'\0') != std::wstring::npos)
+        {
+            return false;
+        }
+
+        size_t segmentStart = 0;
+        while (segmentStart <= output.size())
+        {
+            const size_t slash = output.find(L'/', segmentStart);
+            const size_t segmentEnd =
+                (slash == std::wstring::npos) ? output.size() : slash;
+            const std::wstring_view segment(output.data() + segmentStart,
+                segmentEnd - segmentStart);
+
+            const bool isTrailingSlash =
+                segment.empty() && slash == std::wstring::npos && !output.empty() && output.back() == L'/';
+            if ((!isTrailingSlash && segment.empty()) || segment == L"." || segment == L"..")
+            {
+                return false;
+            }
+
+            if (slash == std::wstring::npos)
+            {
+                break;
+            }
+            segmentStart = slash + 1;
+        }
+
+        decodedPath = std::move(output);
+        return true;
+    }
+
+    bool GetAssetPathFromUrl(const wchar_t* uri, std::wstring& assetPath)
+    {
+        if (uri == nullptr)
+        {
+            return false;
+        }
+
+        const std::wstring_view url(uri);
+        constexpr size_t originLength = std::size(kAppOrigin) - 1;
+
+        if (url.size() < originLength ||
+            _wcsnicmp(url.data(), kAppOrigin, originLength) != 0)
+        {
+            return false;
+        }
+
+        // The virtual origin must match exactly; ports and lookalike hosts
+        // are intentionally not accepted.
+        if (url.size() > originLength &&
+            url[originLength] != L'/' &&
+            url[originLength] != L'?' &&
+            url[originLength] != L'#')
+        {
+            return false;
+        }
+
+        std::wstring_view encodedPath;
+        if (url.size() > originLength && url[originLength] == L'/')
+        {
+            const size_t pathStart = originLength + 1;
+            const size_t pathEnd = url.find_first_of(L"?#", pathStart);
+            encodedPath = url.substr(
+                pathStart,
+                pathEnd == std::wstring_view::npos ?
+                    std::wstring_view::npos : pathEnd - pathStart);
+        }
+
+        std::wstring decodedPath;
+        if (!DecodeAndValidateAssetPath(encodedPath, decodedPath))
+        {
+            return false;
+        }
+
+        // A directory URL resolves to its index.html.
+        if (!decodedPath.empty() && decodedPath.back() == L'/')
+        {
+            decodedPath += L"index.html";
+        }
+
+        assetPath = std::move(decodedPath);
+        return true;
+    }
+
+    std::wstring GetMimeType(const std::wstring& assetPath)
+    {
+        const size_t dot = assetPath.find_last_of(L'.');
+        std::wstring extension =
+            (dot == std::wstring::npos) ? L"" : assetPath.substr(dot);
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+            [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+
+        if (extension == L".html" || extension == L".htm") return L"text/html; charset=utf-8";
+        if (extension == L".css") return L"text/css; charset=utf-8";
+        if (extension == L".js" || extension == L".mjs") return L"text/javascript; charset=utf-8";
+        if (extension == L".json" || extension == L".map") return L"application/json; charset=utf-8";
+        if (extension == L".svg") return L"image/svg+xml";
+        if (extension == L".png") return L"image/png";
+        if (extension == L".jpg" || extension == L".jpeg") return L"image/jpeg";
+        if (extension == L".gif") return L"image/gif";
+        if (extension == L".webp") return L"image/webp";
+        if (extension == L".ico") return L"image/x-icon";
+        if (extension == L".woff") return L"font/woff";
+        if (extension == L".woff2") return L"font/woff2";
+        if (extension == L".wasm") return L"application/wasm";
+        if (extension == L".txt") return L"text/plain; charset=utf-8";
+        return L"application/octet-stream";
+    }
+
+    HRESULT SetWebResourceResponse(
+        ICoreWebView2WebResourceRequestedEventArgs* args,
+        IStream* stream,
+        int statusCode,
+        const wchar_t* reasonPhrase,
+        const std::wstring& contentType)
+    {
+        if (g_environment == nullptr)
+        {
+            return E_UNEXPECTED;
+        }
+
+        const std::wstring headers =
+            L"Content-Type: " + contentType +
+            L"\r\nCache-Control: no-store";
+
+        ComPtr<ICoreWebView2WebResourceResponse> response;
+        HRESULT result = g_environment->CreateWebResourceResponse(
+            stream,
+            statusCode,
+            reasonPhrase,
+            headers.c_str(),
+            &response);
+        if (FAILED(result))
+        {
+            return result;
+        }
+
+        return args->put_Response(response.Get());
+    }
+
+    HRESULT HandleWebResourceRequested(
+        ICoreWebView2WebResourceRequestedEventArgs* args)
+    {
+        ComPtr<ICoreWebView2WebResourceRequest> request;
+        HRESULT result = args->get_Request(&request);
+        if (FAILED(result))
+        {
+            return result;
+        }
+
+        LPWSTR rawUri = nullptr;
+        result = request->get_Uri(&rawUri);
+        if (FAILED(result))
+        {
+            return result;
+        }
+
+        std::wstring assetPath;
+        const bool validAssetUrl = GetAssetPathFromUrl(rawUri, assetPath);
+        CoTaskMemFree(rawUri);
+
+        if (!validAssetUrl)
+        {
+            return SetWebResourceResponse(
+                args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
+        }
+
+        const std::wstring resourceName = L"website/" + assetPath;
+        HRSRC resource = FindResourceW(
+            g_instance, resourceName.c_str(), RT_RCDATA);
+
+        if (resource == nullptr)
+        {
+            return SetWebResourceResponse(
+                args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
+        }
+
+        const DWORD resourceSize = SizeofResource(g_instance, resource);
+        HGLOBAL loadedResource = LoadResource(g_instance, resource);
+        const void* resourceData =
+            (loadedResource == nullptr) ? nullptr : LockResource(loadedResource);
+
+        if (resourceData == nullptr || resourceSize == 0)
+        {
+            return SetWebResourceResponse(
+                args, nullptr, 404, L"Not Found", L"text/plain; charset=utf-8");
+        }
+
+        // SHCreateMemStream copies the .rsrc bytes into a COM IStream whose
+        // lifetime is held by the WebView2 response.
+        ComPtr<IStream> stream;
+        stream.Attach(SHCreateMemStream(
+            static_cast<const BYTE*>(resourceData), resourceSize));
+        if (stream == nullptr)
+        {
+            return E_OUTOFMEMORY;
+        }
+
+        return SetWebResourceResponse(
+            args, stream.Get(), 200, L"OK", GetMimeType(assetPath));
+    }
+
+    HRESULT ConfigureWebView(ICoreWebView2* webView)
+    {
+        // Prefer the newer source-kind filter API; fall back for older
+        // Evergreen Runtime installations.
+        ComPtr<ICoreWebView2_22> webView22;
+        if (SUCCEEDED(webView->QueryInterface(IID_PPV_ARGS(&webView22))))
+        {
+            HRESULT filterResult = webView22->AddWebResourceRequestedFilterWithRequestSourceKinds(
+                L"https://appassets.example/*",
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT);
+            if (FAILED(filterResult))
+            {
+                return filterResult;
+            }
+        }
+        else
+        {
+            HRESULT filterResult = webView->AddWebResourceRequestedFilter(
+                L"https://appassets.example/*",
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+            if (FAILED(filterResult))
+            {
+                return filterResult;
+            }
+        }
+
+        return webView->add_WebResourceRequested(
+            Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+                [](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* args) -> HRESULT
+                {
+                    return HandleWebResourceRequested(args);
+                }).Get(),
+            &g_webResourceRequestedToken);
+    }
+
+    HRESULT InitializeWebView(HWND hwnd)
+    {
+        const std::wstring userDataFolder = GetWebViewUserDataFolder();
+        const wchar_t* userDataFolderPointer =
+            userDataFolder.empty() ? nullptr : userDataFolder.c_str();
+
+        return CreateCoreWebView2EnvironmentWithOptions(
+            nullptr,
+            userDataFolderPointer,
+            nullptr,
+            Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+                [hwnd](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT
+                {
+                    if (FAILED(result) || environment == nullptr)
+                    {
+                        ShowHresultError(L"Unable to create the WebView2 environment.", result);
+                        return result;
+                    }
+
+                    g_environment = environment;
+                    return g_environment->CreateCoreWebView2Controller(
+                        hwnd,
+                        Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                            [hwnd](HRESULT controllerResult, ICoreWebView2Controller* controller) -> HRESULT
+                            {
+                                if (FAILED(controllerResult) || controller == nullptr)
+                                {
+                                    ShowHresultError(L"Unable to create the WebView2 controller.", controllerResult);
+                                    return controllerResult;
+                                }
+
+                                g_controller = controller;
+                                HRESULT result = g_controller->get_CoreWebView2(&g_webView);
+                                if (FAILED(result))
+                                {
+                                    ShowHresultError(L"Unable to get the WebView2 instance.", result);
+                                    return result;
+                                }
+
+                                RECT bounds{};
+                                GetClientRect(hwnd, &bounds);
+                                g_controller->put_Bounds(bounds);
+
+                                result = ConfigureWebView(g_webView.Get());
+                                if (FAILED(result))
+                                {
+                                    ShowHresultError(L"Unable to configure embedded website resources.", result);
+                                    return result;
+                                }
+
+                                return g_webView->Navigate(kInitialUrl);
+                            }).Get());
+                }).Get());
+    }
+
+    LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        switch (message)
+        {
+        case WM_CREATE:
+        {
+            g_window = hwnd;
+            HRESULT result = InitializeWebView(hwnd);
+            if (FAILED(result))
+            {
+                ShowHresultError(L"Unable to start WebView2.", result);
+                return -1;
+            }
+            return 0;
+        }
+
+        case WM_SIZE:
+            if (g_controller != nullptr)
+            {
+                RECT bounds{};
+                GetClientRect(hwnd, &bounds);
+                g_controller->put_Bounds(bounds);
+            }
+            return 0;
+
+        case WM_DESTROY:
+            if (g_webView != nullptr && g_webResourceRequestedToken.value != 0)
+            {
+                g_webView->remove_WebResourceRequested(g_webResourceRequestedToken);
+                g_webResourceRequestedToken.value = 0;
+            }
+            if (g_controller != nullptr)
+            {
+                g_controller->Close();
+            }
+            g_webView.Reset();
+            g_controller.Reset();
+            g_environment.Reset();
+            PostQuitMessage(0);
+            return 0;
+        }
+
+        return DefWindowProcW(hwnd, message, wParam, lParam);
+    }
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
+{
+    g_instance = instance;
+
+    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(comResult))
+    {
+        MessageBoxW(nullptr, L"COM initialization failed.", L"MySiteApp", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+    WNDCLASSEXW windowClass{};
+    windowClass.cbSize = sizeof(windowClass);
+    windowClass.lpfnWndProc = WindowProc;
+    windowClass.hInstance = instance;
+    windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    windowClass.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    windowClass.hIconSm = LoadIconW(nullptr, IDI_APPLICATION);
+    windowClass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    windowClass.lpszClassName = kWindowClassName;
+
+    if (!RegisterClassExW(&windowClass))
+    {
+        MessageBoxW(nullptr, L"Unable to register the main window class.", L"MySiteApp", MB_OK | MB_ICONERROR);
+        CoUninitialize();
+        return 1;
+    }
+
+    RECT windowRect{ 0, 0, 1200, 800 };
+    AdjustWindowRect(&windowRect, WS_OVERLAPPEDWINDOW, FALSE);
+
+    HWND hwnd = CreateWindowExW(
+        0,
+        kWindowClassName,
+        kWindowTitle,
+        WS_OVERLAPPEDWINDOW,
+        CW_USEDEFAULT,
+        CW_USEDEFAULT,
+        windowRect.right - windowRect.left,
+        windowRect.bottom - windowRect.top,
+        nullptr,
+        nullptr,
+        instance,
+        nullptr);
+
+    if (hwnd == nullptr)
+    {
+        MessageBoxW(nullptr, L"Unable to create the main window.", L"MySiteApp", MB_OK | MB_ICONERROR);
+        CoUninitialize();
+        return 1;
+    }
+
+    ShowWindow(hwnd, showCommand);
+    UpdateWindow(hwnd);
+
+    MSG message{};
+    while (GetMessageW(&message, nullptr, 0, 0) > 0)
+    {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+
+    CoUninitialize();
+    return static_cast<int>(message.wParam);
+}

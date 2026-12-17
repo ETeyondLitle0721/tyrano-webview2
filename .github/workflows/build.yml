@@ -1,0 +1,52 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build x64 (MSVC)
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Download WebView2 SDK
+        shell: pwsh
+        run: |
+          $version = "1.0.4402.50"
+          $packageUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg"
+          $packageFile = Join-Path $env:RUNNER_TEMP "Microsoft.Web.WebView2.$version.nupkg"
+          $zipFile = Join-Path $env:RUNNER_TEMP "Microsoft.Web.WebView2.$version.zip"
+          $packageRoot = Join-Path $env:GITHUB_WORKSPACE "packages/webview2"
+
+          Invoke-WebRequest -Uri $packageUrl -OutFile $packageFile
+          Copy-Item $packageFile $zipFile -Force
+          New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
+          Expand-Archive -LiteralPath $zipFile -DestinationPath $packageRoot -Force
+
+          "WEBVIEW2_ROOT=$packageRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64 "-DWEBVIEW2_ROOT=$env:WEBVIEW2_ROOT"
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: MySiteApp-win-x64
+          path: build/Release/MySiteApp.exe
+          if-no-files-found: error
+          retention-days: 14
